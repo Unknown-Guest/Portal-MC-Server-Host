@@ -1,0 +1,47 @@
+{
+  "name": "portal-host",
+  "version": "0.1.0",
+  "description": "Host Minecraft servers from your own PC",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"test/*.test.js\"",
+    "dist": "electron-builder --win nsis"
+  },
+  "keywords": [],
+  "author": "Portal",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "pidusage": "^4.1.1",
+    "yauzl": "^3.4.0",
+    "yazl": "^3.3.1"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "rcedit": "^5.0.2"
+  },
+  "productName": "Portal Host",
+  "private": true,
+  "build": {
+    "appId": "app.portal.host",
+    "files": [
+      "src/**/*"
+    ],
+    "win": {
+      "signAndEditExecutable": false,
+      "icon": "build/icon.ico"
+    },
+    "afterPack": "scripts/after-pack.js",
+    "nsis": {
+      "artifactName": "PortalHostSetup.exe",
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Portal Host",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

@@ -1,0 +1,73 @@
+name: Build installer
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npm test
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run dist -- --publish never
+      - name: Install it and check the app stays open
+        shell: pwsh
+        run: |
+          Start-Process dist\PortalHostSetup.exe -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'Portal Host.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'The installer did not install the app' }
+          $app = Start-Process $exe.FullName -PassThru
+          Start-Sleep -Seconds 20
+          if ($app.HasExited) { throw "The app closed by itself (code $($app.ExitCode))" }
+          Stop-Process -Name 'Portal Host' -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PortalHostSetup
+          path: dist/PortalHostSetup.exe
+          if-no-files-found: error
+
+  release:
+    needs: windows
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: PortalHostSetup
+      - name: Publish the installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" PortalHostSetup.exe --clobber
+          else
+            gh release create "$tag" PortalHostSetup.exe --target "$GITHUB_SHA" --title "Portal Host ${tag#v}" --notes "Download PortalHostSetup.exe and open it."
+          fi

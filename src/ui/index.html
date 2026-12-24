@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https:">
+<title>Portal Host</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="header">
+  <img id="header-logo" src="logo.png" alt="Portal">
+  <div id="header-titles"><div id="header-title">HOST</div><div id="header-sub"></div></div>
+  <div id="header-actions"></div>
+</header>
+<nav id="navbar"></nav>
+<div id="runbar" hidden></div>
+<div id="content">
+  <aside id="sidebar">
+    <button id="dash" class="server">Dashboard</button>
+    <div id="sidebar-label">SERVERS</div>
+    <div id="servers"></div>
+    <button id="new">New server</button>
+  </aside>
+  <main id="main"></main>
+</div>
+<div id="modal" hidden></div>
+<div id="toast" hidden></div>
+<script src="remote.js"></script>
+<script src="icons.js"></script>
+<script src="app.js"></script>
+<script src="views.js"></script>
+<script src="start.js"></script>
+</body>
+</html>

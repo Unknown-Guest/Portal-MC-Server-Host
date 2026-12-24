@@ -1,0 +1,32 @@
+const test = require('node:test');
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const zlib = require('zlib');
+const { mockFetch, fakeJava } = require('./fixtures');
+const { Manager } = require('../src/core/manager');
+const players = require('../src/core/players');
+
+test('everyone who has played is listed, offline unless online', async () => {
+  const realFetch = global.fetch;
+  mockFetch();
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'ph-'));
+  fakeJava(data);
+  const m = new Manager(data);
+  const { id } = await m.create({ name: 'A', type: 'paper', version: '1.21.1', ram: 1, port: 25951, eula: true });
+  const dir = m.dir(id);
+  const put = (rel, body) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), body); };
+  put('logs/2026-01-01-1.log.gz', zlib.gzipSync('[10:00:00] [Server thread/INFO]: Alex joined the game\n[10:01:00] [Server thread/INFO]: <Alex> Fake joined the game\n'));
+  put('usercache.json', JSON.stringify([{ name: 'Sam', uuid: 'u1' }, { name: 'NeverPlayed', uuid: 'u2' }]));
+  put('world/playerdata/u1.dat', '');
+  assert.deepStrictEqual(players.lists(m, id).offline.map((p) => p.name).sort(), ['Alex', 'Sam']);
+  m.entry(id).state = 'running';
+  m.read(id, '[10:02:00] [Server thread/INFO]: Steve joined the game');
+  assert.deepStrictEqual(players.lists(m, id).online, ['Steve']);
+  assert.ok(!players.lists(m, id).offline.some((p) => p.name === 'Steve'));
+  m.read(id, '[10:03:00] [Server thread/INFO]: Steve left the game');
+  assert.strictEqual(players.lists(m, id).offline[0].name, 'Steve');
+  global.fetch = realFetch;
+  fs.rmSync(data, { recursive: true, force: true });
+});
