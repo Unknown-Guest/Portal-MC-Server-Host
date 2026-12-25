@@ -57,7 +57,9 @@ jobs:
       - name: Check an installed copy updates itself
         shell: pwsh
         run: |
-          npx electron-builder --win nsis --publish never "-c.extraMetadata.version=0.0.1" "-c.directories.output=dist-old" "-c.publish.provider=generic" "-c.publish.url=http://127.0.0.1:8123"
+          node scripts/old-build.js
+          npx electron-builder --win nsis --publish never --config old-build.json
+          if ($LASTEXITCODE -ne 0) { throw 'Could not build the old copy' }
           $server = Start-Process python -ArgumentList '-m','http.server','8123','--bind','127.0.0.1','--directory','dist' -PassThru
           Start-Process dist-old\PortalHostSetup.exe -ArgumentList '/S' -Wait
           $exe = (Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'Portal Host.exe' | Select-Object -First 1).FullName
