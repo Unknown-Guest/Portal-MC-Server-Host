@@ -42,6 +42,11 @@ if (!window.host) {
     on(fn) { listener = fn; },
   };
   if (token) sync();
+  window.host.signOut = async () => {
+    await post('/api/logout', {});
+    sessionStorage.removeItem('token');
+    location.reload();
+  };
   setInterval(async () => {
     if (!token || asking || since < 0) return;
     const r = await fetch(`/api/events?since=${since}`, { headers: { Authorization: `Bearer ${token}` } });

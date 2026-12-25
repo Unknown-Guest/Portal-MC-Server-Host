@@ -33,8 +33,9 @@ async function overviewTab(body) {
   const list = await call('overview');
   const low = diskWarning(await call('disk'));
   if (low) body.append(low);
+  const signOut = () => (window.host.remote ? btn('Sign out', () => window.host.signOut()) : null);
   if (!list.length) {
-    body.append(empty('server', 'No servers yet'), el('div', { className: 'row center' }, btn('New server', newServer, { className: 'primary' })));
+    body.append(empty('server', 'No servers yet'), el('div', { className: 'row center' }, btn('New server', newServer, { className: 'primary' }), signOut()));
     return;
   }
   const grid = el('div', { className: 'grid' }, list.map((s) => el('section', { className: 'card' },
@@ -46,23 +47,39 @@ async function overviewTab(body) {
       btn('Start', () => call('start', s.id), { disabled: s.state !== 'stopped' }),
       btn('Stop', () => call('stop', s.id), { disabled: !['running', 'starting'].includes(s.state) }),
       btn('Console', () => open(s.id, 'Console'))))));
-  body.append(el('div', { className: 'row' }, btn('New server', newServer, { className: 'primary' })), grid);
+  body.append(el('div', { className: 'row' }, btn('New server', newServer, { className: 'primary' }),
+    el('span', { className: 'grow' }), signOut()), grid);
 }
 
 async function remoteTab(body) {
   const w = await call('webGet');
-  const on = el('input', { type: 'checkbox', checked: w.enabled, id: 'w-on' });
+  const check = (id, checked) => el('input', { type: 'checkbox', checked, id });
+  const on = check('w-on', w.enabled), outside = check('w-out', w.internet), changes = check('w-changes', w.changes);
   const port = el('input', { type: 'number', value: w.port, id: 'w-port' });
-  const password = el('input', { type: 'password', id: 'w-pass', placeholder: w.hasPassword ? 'Unchanged' : '' });
+  const password = el('input', { type: 'password', id: 'w-pass', autocomplete: 'new-password', placeholder: w.hasPassword ? 'Unchanged' : '' });
+  const value = (label, text) => [el('label', {}, label), el('span', { className: 'selectable path' }, text)];
   body.append(el('form', {},
     el('label', { htmlFor: 'w-on' }, 'Remote access'), toggle(on),
     el('label', { htmlFor: 'w-port' }, 'Port'), port,
     el('label', { htmlFor: 'w-pass' }, 'Password'), password,
-    w.enabled ? [el('label', {}, 'Address'), el('span', { className: 'selectable' }, `http://${w.address}:${w.port}`)] : [],
-    el('div', { className: 'full row' }, btn('Save', async () => {
-      await call('webSet', { enabled: on.checked, port: port.value, password: password.value });
-      await render();
-    }, { className: 'primary' }))));
+    el('label', { htmlFor: 'w-out' }, 'Outside your network'), toggle(outside),
+    el('label', { htmlFor: 'w-changes' }, 'File and mod changes from outside'), toggle(changes),
+    w.enabled ? value('Home address', `https://${w.address}:${w.port}`) : [],
+    w.publicAddress ? value('Internet address', `https://${w.publicAddress}`) : [],
+    w.routerError ? [el('label', {}, 'Router'), el('span', { className: 'error' }, `${w.routerError}. TCP ${w.port}`)] : [],
+    w.enabled ? value('Certificate', w.fingerprint) : [],
+    el('div', { className: 'full row' },
+      btn('Save', async () => {
+        await call('webSet', { enabled: on.checked, port: port.value, password: password.value, internet: outside.checked, changes: changes.checked });
+        await render();
+      }, { className: 'primary' }),
+      w.enabled ? btn('Sign out everyone', async () => { await call('webSignOut'); toast('Signed out', true); }) : null)));
+  if (w.signins.length) {
+    body.append(el('div', { className: 'label' }, 'Sign-ins'), ...w.signins.map((s) => el('div', { className: 'item' },
+      el('span', { className: 'grow' }, new Date(s.time).toLocaleString('en-AU')),
+      el('span', { className: 'dim' }, s.ip),
+      el('span', { className: s.ok ? 'dim' : 'error' }, s.ok ? 'Signed in' : 'Failed'))));
+  }
 }
 
 async function statusTab(body, s) {

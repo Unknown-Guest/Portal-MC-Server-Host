@@ -2,6 +2,9 @@ const test = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
+const http = require('http');
+const https = require('https');
+const upnp = require('../src/core/upnp');
 const path = require('path');
 const { mockFetch, fakeJava } = require('./fixtures');
 const { Manager } = require('../src/core/manager');
@@ -71,24 +74,80 @@ test('properties, duplicate and version change', async () => {
   await done();
 });
 
-test('remote access needs the password and blocks local actions', async () => {
-  const { api, id, done, realFetch } = await setup();
+// A request to the panel: https, with the certificate the PC made for itself.
+const request = (port, url, { method = 'GET', body, token, protocol = https } = {}) => new Promise((resolve, reject) => {
+  const req = protocol.request({ host: '127.0.0.1', port, path: url, method, rejectUnauthorized: false, agent: false, headers: token ? { Authorization: `Bearer ${token}` } : {} }, (res) => {
+    let text = '';
+    res.on('data', (c) => { text += c; });
+    res.on('end', () => { let json = {}; try { json = JSON.parse(text); } catch { /* a page */ } resolve({ ...json, status: res.statusCode, headers: res.headers }); });
+  });
+  req.on('error', reject);
+  req.end(body && JSON.stringify(body));
+});
+const client = (port) => ({
+  post: (url, body, token) => request(port, url, { method: 'POST', body, token }),
+  call: (token, name, ...args) => request(port, '/api/call', { method: 'POST', body: { name, args }, token }),
+});
+
+test('remote access is https, needs the password and blocks local actions', async () => {
+  const { api, web, id, done } = await setup();
   await assert.rejects(api.webSet({ enabled: true, port: 18931 }), /password/i);
   await assert.rejects(api.webSet({ enabled: true, port: 18931, password: 'short' }), /8/);
   await api.webSet({ enabled: true, port: 18931, password: 'correct horse' });
-  const base = 'http://127.0.0.1:18931';
-  const post = async (url, body, token) => { const r = await realFetch(base + url, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(body) }); return { status: r.status, ...(await r.json()) }; };
-  assert.strictEqual((await post('/api/call', { name: 'list' })).status, 401);
+  const { post, call } = client(18931);
+  assert.match(api.webGet().fingerprint, /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
+  const plain = await request(18931, '/', { protocol: http });
+  assert.strictEqual(plain.status, 301);
+  assert.strictEqual(plain.headers.location, 'https://127.0.0.1:18931/');
+  assert.strictEqual((await call('', 'list')).status, 401);
   assert.strictEqual((await post('/api/login', { password: 'nope' })).status, 401);
+  assert.strictEqual((await post('/api/login', { password: 'x'.repeat(5000) })).status, 413);
   const { token } = await post('/api/login', { password: 'correct horse' });
-  assert.strictEqual((await post('/api/call', { name: 'list' }, token)).value.length, 1);
-  for (const name of ['webSet', 'openFolder', 'fileUpload', 'modsAdd', 'constructor']) {
-    assert.match((await post('/api/call', { name, args: [id] }, token)).error, /Not available/, name);
+  assert.strictEqual((await call(token, 'list')).value.length, 1);
+  for (const name of ['webSet', 'webGet', 'webSignOut', 'openFolder', 'fileUpload', 'modsAdd', 'appPickCopy', 'constructor']) {
+    assert.match((await call(token, name, id)).error, /Not available/, name);
   }
-  assert.strictEqual((await realFetch(`${base}/..%2Fapi.js`)).status, 404);
-  assert.strictEqual((await realFetch(`${base}/`)).status, 200);
+  // Java flags can only be changed at the PC.
+  await call(token, 'saveSettings', id, { ...api.settings(id), flags: '-XX:OnOutOfMemoryError=calc' });
+  assert.strictEqual(api.settings(id).flags, '');
+  for (const name of ['portal-host.json', 'Portal-Host.JSON', 'portal-host.json.', 'PORTAL~1.JSO', 'portal-host.json::$DATA']) {
+    assert.match((await call(token, 'fileWrite', id, name, '{}')).error, /cannot be changed/, name);
+  }
+  assert.strictEqual((await request(18931, '/..%2Fapi.js')).status, 404);
+  assert.strictEqual((await request(18931, '/')).status, 200);
+  api.webSignOut();
+  assert.strictEqual((await call(token, 'list')).status, 401);
   for (let i = 0; i < 5; i++) await post('/api/login', { password: 'nope' });
   assert.strictEqual((await post('/api/login', { password: 'correct horse' })).status, 429);
+  assert.deepStrictEqual(web.signins.slice(0, 2).map((s) => s.ok), [false, false]);
+  await done();
+});
+
+test('outside the home network: off unless allowed, router port opened and closed, changes limited', async () => {
+  const { api, web, id, done } = await setup();
+  const realOpen = upnp.open;
+  let closed = 0;
+  upnp.open = async (port) => ({ address: `203.0.113.7:${port}`, close: async () => { closed++; } });
+  web.isHome = () => false; // every visitor now counts as being outside
+  await assert.rejects(api.webSet({ enabled: true, port: 18932, password: 'eightchr', internet: true }), /12/);
+  await api.webSet({ enabled: true, port: 18932, password: 'correct horse battery' });
+  const { post, call } = client(18932);
+  await assert.rejects(post('/api/login', { password: 'correct horse battery' }));
+  await api.webSet({ enabled: true, port: 18932, internet: true });
+  assert.strictEqual(api.webGet().publicAddress, '203.0.113.7:18932');
+  assert.ok(web.reachableFromOutside());
+  const { token } = await post('/api/login', { password: 'correct horse battery' });
+  assert.match((await call(token, 'fileWrite', id, 'a.txt', 'x')).error, /turned off/);
+  await api.webSet({ enabled: true, port: 18932, internet: true, changes: true });
+  assert.strictEqual((await call(token, 'fileWrite', id, 'a.txt', 'x')).error, undefined);
+  assert.ok(closed >= 1);
+  upnp.open = async () => { throw new Error('No router answered'); };
+  await api.webSet({ enabled: true, port: 18932, internet: true });
+  assert.strictEqual(api.webGet().routerError, 'No router answered');
+  // Thirty wrong tries from outside pause sign-ins from every address.
+  for (let i = 0; i < 30; i++) web.outsideFails.push(Date.now());
+  assert.strictEqual((await post('/api/login', { password: 'correct horse battery' })).status, 429);
+  upnp.open = realOpen;
   await done();
 });
 

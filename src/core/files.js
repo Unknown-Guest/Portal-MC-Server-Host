@@ -18,7 +18,9 @@ function read(root, rel) {
 }
 function entry(root, rel) {
   const f = safeJoin(root, rel);
-  if (f === path.resolve(root) || path.basename(f) === 'portal-host.json') throw new Error('That item cannot be changed');
+  // Windows treats many spellings as the same file (capitals, trailing dots, short names, ":" streams).
+  const base = path.basename(f).replace(/[. ]+$/, '').toLowerCase();
+  if (f === path.resolve(root) || base.startsWith('portal-host') || /^portal~\d/.test(base) || base.includes(':')) throw new Error('That item cannot be changed');
   return f;
 }
 const write = (root, rel, body) => fs.writeFileSync(entry(root, rel), body);

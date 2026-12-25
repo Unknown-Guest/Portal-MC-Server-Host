@@ -39,7 +39,7 @@ else {
     win.webContents.on('will-navigate', (e) => e.preventDefault());
 
     const dataDir = manager.dataDir;
-    const web = new Web(dataDir);
+    const web = new Web(dataDir, { lanAddress: () => manager.lanAddress() });
     const api = makeApi(manager, {
       stats: new Stats(manager),
       scheduler: new Scheduler(manager),
@@ -60,11 +60,21 @@ else {
     for (const event of ['log', 'status', 'progress']) {
       manager.on(event, (data) => { web.push(event, data); if (!win.isDestroyed()) win.webContents.send('event', event, data); });
     }
-    // The PC must not sleep while a server is up.
-    manager.on('status', () => {
-      const busy = manager.running().length > 0;
+    // The PC must not sleep while a server is up, or while someone away may need to reach it.
+    const stayAwake = () => {
+      const busy = manager.running().length > 0 || web.reachableFromOutside();
       if (busy && awake === null) awake = powerSaveBlocker.start('prevent-app-suspension');
       else if (!busy && awake !== null) { powerSaveBlocker.stop(awake); awake = null; }
+    };
+    manager.on('status', stayAwake);
+    setInterval(stayAwake, 10000);
+    // Take the port back off the router on the way out, without ever holding up quitting for long.
+    let unmapped = false;
+    app.on('will-quit', (e) => {
+      if (unmapped) return;
+      e.preventDefault();
+      unmapped = true;
+      Promise.race([web.close(), new Promise((r) => setTimeout(r, 4000))]).finally(() => app.quit());
     });
     const quit = async () => {
       quitting = true;
@@ -91,11 +101,13 @@ else {
     for (const s of manager.list()) if (s.autoStart) manager.start(s.id).catch(() => {});
     win.loadFile(path.join(__dirname, 'ui', 'index.html'));
 
-    // Closing the window saves and stops every running server first.
+    // Closing the window saves and stops every running server first, unless it is kept in the background.
     win.on('close', async (e) => {
-      if (quitting || !manager.running().length) return;
+      if (quitting || (!manager.running().length && !web.reachableFromOutside())) return;
       e.preventDefault();
-      const { response } = await dialog.showMessageBox(win, { type: 'question', buttons: ['Keep running in the background', 'Stop servers and close', 'Cancel'], defaultId: 0, cancelId: 2, message: 'Servers are still running.' });
+      const running = manager.running().length > 0;
+      const { response } = await dialog.showMessageBox(win, { type: 'question', buttons: ['Keep running in the background', running ? 'Stop servers and close' : 'Close', 'Cancel'], defaultId: 0, cancelId: 2,
+        message: running ? 'Servers are still running.' : 'Remote access is on.' });
       if (response === 0) hide();
       else if (response === 1) await quit();
     });

@@ -46,6 +46,7 @@ module.exports = function api(m, { pickFiles, openFolder, trash, stats, schedule
     },
     webGet: () => ({ ...web.get(), address: m.lanAddress() }),
     webSet: (cfg) => web.set(all, cfg),
+    webSignOut: () => web.signOut(),
     openFolder: (id) => openFolder(m.dir(id)),
     filesList: (id, rel) => files.list(m.dir(id), rel),
     fileRead: (id, rel) => files.read(m.dir(id), rel),
