@@ -16,6 +16,8 @@ For use away from home, also turn on **Outside your network** (password of 12 ch
 
 ## Build
 
-Every change to `main` is tested and built by GitHub Actions. To build on your own Windows PC, install Node.js and run `BUILD.bat`.
+Every change to `main` is tested, built by GitHub Actions and published as a new release. To build on your own Windows PC, install Node.js and run `BUILD.bat`.
 
-Raise `version` in `package.json` to publish a new release; otherwise the current release's installer is replaced.
+## Updates
+
+Installed copies check for a new release, download it in the background and install it the next time the app closes, or straight away with **Restart and update** on the **App** page.

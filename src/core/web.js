@@ -14,7 +14,7 @@ const scrypt = promisify(crypto.scrypt);
 const UI = path.join(__dirname, '..', 'ui');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' };
 // Actions that only make sense, or are only safe, at the host PC itself.
-const LOCAL_ONLY = new Set(['openFolder', 'fileUpload', 'modsAdd', 'worldImport', 'appGet', 'appStartup', 'appPickCopy', 'appClearCopy', 'openKept', 'webGet', 'webSet', 'webSignOut']);
+const LOCAL_ONLY = new Set(['openFolder', 'fileUpload', 'modsAdd', 'worldImport', 'appGet', 'appStartup', 'appPickCopy', 'appClearCopy', 'openKept', 'webGet', 'webSet', 'webSignOut', 'updateGet', 'updateCheck', 'updateInstall']);
 // From outside the home network these also need "file and mod changes" to be allowed.
 const CHANGES = new Set(['fileWrite', 'fileRename', 'fileMkdir', 'fileDelete', 'modsInstall', 'modsToggle', 'modsRemove']);
 const SESSION = 12 * 3600000;

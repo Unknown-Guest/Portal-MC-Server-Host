@@ -8,5 +8,7 @@ exports.default = async ({ appOutDir, packager, electronPlatformName }) => {
   await rcedit(path.join(appOutDir, `${name}.exe`), {
     icon: path.join(packager.projectDir, 'build', 'icon.ico'),
     'version-string': { ProductName: name, FileDescription: name },
+    'file-version': packager.appInfo.version,
+    'product-version': packager.appInfo.version,
   });
 };

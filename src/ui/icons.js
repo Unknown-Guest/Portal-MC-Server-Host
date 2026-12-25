@@ -15,6 +15,7 @@ const PATHS = {
   Favourite: 'M12 3l2.8 5.8 6.2.9-4.5 4.4 1 6.2-5.5-3-5.5 3 1-6.2L3 9.7l6.2-.9z', Unfavourite: 'M12 3l2.8 5.8 6.2.9-4.5 4.4 1 6.2-5.5-3-5.5 3 1-6.2L3 9.7l6.2-.9z',
   Restore: 'M4 11a8 8 0 1 1 2.3 6.3M4 4v7h7', App: 'M4 5h16v14H4zM4 9h16', 'Choose folder': 'M3 6h6l2 3h10v10H3z', 'Turn off': 'M6 6l12 12M18 6L6 18', 'Open kept backups': 'M3 6h6l2 3h10l-3 10H3z',
   'Sign out': 'M10 4H4v16h6M16 8l4 4-4 4M20 12H9', 'Sign out everyone': 'M10 4H4v16h6M16 8l4 4-4 4M20 12H9',
+  'Check for updates': 'M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7', 'Restart and update': 'M12 4v11M7 10l5 5 5-5M5 20h14',
   file: 'M6 3h9l4 4v14H6zM15 3v4h4', folder: 'M3 6h6l2 3h10v10H3z', server: 'M4 4h16v7H4zM4 13h16v7H4zM8 7.5h.01M8 16.5h.01',
 };
 PATHS.Plugins = PATHS.Mods;

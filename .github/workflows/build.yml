@@ -26,6 +26,8 @@ jobs:
   windows:
     needs: test
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,6 +35,14 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Every build gets a higher number than the last, which is how installed copies know to update.
+      - name: Number this build
+        id: version
+        shell: bash
+        run: |
+          version="$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')").$GITHUB_RUN_NUMBER"
+          npm version "$version" --no-git-tag-version
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: npm run dist -- --publish never
       - name: Install it and check the app stays open
         shell: pwsh
@@ -44,10 +54,32 @@ jobs:
           Start-Sleep -Seconds 20
           if ($app.HasExited) { throw "The app closed by itself (code $($app.ExitCode))" }
           Stop-Process -Name 'Portal Host' -Force
+      - name: Check an installed copy updates itself
+        shell: pwsh
+        run: |
+          npx electron-builder --win nsis --publish never "-c.extraMetadata.version=0.0.1" "-c.directories.output=dist-old" "-c.publish.provider=generic" "-c.publish.url=http://127.0.0.1:8123"
+          $server = Start-Process python -ArgumentList '-m','http.server','8123','--bind','127.0.0.1','--directory','dist' -PassThru
+          Start-Process dist-old\PortalHostSetup.exe -ArgumentList '/S' -Wait
+          $exe = (Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'Portal Host.exe' | Select-Object -First 1).FullName
+          $app = Start-Process $exe -PassThru
+          Start-Sleep -Seconds 90
+          if (-not $app.CloseMainWindow()) { throw 'Could not close the app' }
+          $want = '${{ steps.version.outputs.version }}'
+          foreach ($i in 1..36) {
+            Start-Sleep -Seconds 5
+            $have = (Get-Item $exe -ErrorAction SilentlyContinue).VersionInfo.ProductVersion
+            if ($have -like "$want*") { break }
+          }
+          Stop-Process $server
+          if ($have -notlike "$want*") { throw "Still on version $have, expected $want" }
+          Write-Host "Updated from 0.0.1 to $have"
       - uses: actions/upload-artifact@v4
         with:
           name: PortalHostSetup
-          path: dist/PortalHostSetup.exe
+          path: |
+            dist/PortalHostSetup.exe
+            dist/PortalHostSetup.exe.blockmap
+            dist/latest.yml
           if-no-files-found: error
 
   release:
@@ -65,9 +97,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v$(node -p "require('./package.json').version")"
+          tag="v${{ needs.windows.outputs.version }}"
+          files="PortalHostSetup.exe PortalHostSetup.exe.blockmap latest.yml"
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" PortalHostSetup.exe --clobber
+            gh release upload "$tag" $files --clobber
           else
-            gh release create "$tag" PortalHostSetup.exe --target "$GITHUB_SHA" --title "Portal Host ${tag#v}" --notes "Download PortalHostSetup.exe and open it."
+            gh release create "$tag" $files --target "$GITHUB_SHA" --title "Portal Host ${tag#v}" --notes "Download PortalHostSetup.exe and open it."
           fi

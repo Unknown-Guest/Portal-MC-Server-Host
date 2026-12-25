@@ -23,6 +23,9 @@ window.host.on(async (event, data) => {
     const live = ['Worlds', 'Overview', 'Status', 'Console', 'Players', 'Mods', 'Plugins', 'Backups'].includes(tab);
     if (live && (changed || tab !== 'Console') && (!current || data.id === current) && !document.activeElement?.matches('main input')) await render();
     else navbar();
+  } else if (event === 'update') {
+    toast('Update ready', true);
+    if (tab === 'App') await render();
   } else if (event === 'progress') {
     const p = $('#progress');
     if (!p) return;

@@ -6,6 +6,7 @@ const makeApi = require('./api');
 const { Stats } = require('./core/stats');
 const { Scheduler } = require('./core/scheduler');
 const { Web } = require('./core/web');
+const { updater } = require('./core/updater');
 
 let win, manager, tray, awake = null, quitting = false;
 // A portable .exe unpacks to a temporary folder, so Windows must be pointed at the .exe itself.
@@ -40,7 +41,24 @@ else {
 
     const dataDir = manager.dataDir;
     const web = new Web(dataDir, { lanAddress: () => manager.lanAddress() });
+    // Only an installed copy updates itself.
+    const updates = updater({
+      app,
+      autoUpdater: app.isPackaged ? require('electron-updater').autoUpdater : null,
+      onReady: () => { if (!win.isDestroyed()) win.webContents.send('event', 'update', {}); },
+    });
     const api = makeApi(manager, {
+      updates: {
+        ...updates,
+        // Saves and stops the servers, installs, and opens the app again.
+        install: async () => {
+          if (!updates.get().ready) return;
+          quitting = true;
+          await manager.stopAll();
+          await manager.portsClosed();
+          require('electron-updater').autoUpdater.quitAndInstall(true, true);
+        },
+      },
       stats: new Stats(manager),
       scheduler: new Scheduler(manager),
       web,

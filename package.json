@@ -1,6 +1,6 @@
 {
   "name": "portal-host",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Host Minecraft servers from your own PC",
   "main": "src/main.js",
   "scripts": {
@@ -12,6 +12,7 @@
   "author": "Portal",
   "license": "UNLICENSED",
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "pidusage": "^4.1.1",
     "selfsigned": "^5.5.0",
     "yauzl": "^3.4.0",
@@ -43,6 +44,11 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Portal Host",
       "deleteAppDataOnUninstall": false
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "Unknown-Guest",
+      "repo": "Portal-MC-Server-Host"
     }
   }
 }

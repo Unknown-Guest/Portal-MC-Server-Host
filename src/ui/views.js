@@ -250,15 +250,21 @@ async function backupsTab(body, s) {
 
 async function appTab(body) {
   const v = await call('appGet');
+  const u = await call('updateGet');
   const startup = el('input', { type: 'checkbox', id: 'a-startup', checked: v.startWithWindows });
   startup.onchange = safely(async () => { await call('appStartup', startup.checked); toast('Saved', true); });
   body.append(el('form', {},
+    el('label', {}, 'Version'), el('span', { className: 'selectable' }, u.version),
+    u.status ? [el('label', {}, 'Update'), el('span', {}, u.status)] : [],
     el('label', { htmlFor: 'a-startup' }, 'Start with Windows'), toggle(startup),
     el('label', {}, 'Second backup folder'), el('span', { className: 'selectable path' }, v.backupCopy || 'Off'),
     el('div', { className: 'full row' },
       btn('Choose folder', async () => { await call('appPickCopy'); await render(); }),
       v.backupCopy ? btn('Turn off', async () => { await call('appClearCopy'); await render(); }) : null,
-      btn('Open kept backups', () => call('openKept')))));
+      btn('Open kept backups', () => call('openKept'))),
+    el('div', { className: 'full row' },
+      u.ready ? btn('Restart and update', () => confirmBox('Stop servers and update?', 'Restart and update', () => call('updateInstall')), { className: 'primary' })
+        : btn('Check for updates', async () => { await call('updateCheck'); await render(); }))));
 }
 
 const WHEN = [['interval', 'Every (minutes)'], ['daily', 'Daily at'], ['started', 'Server started'], ['stopped', 'Server stopped'], ['crash', 'Server crashed'], ['join', 'Player joined'], ['leave', 'Player left']];
